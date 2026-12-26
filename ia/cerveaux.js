@@ -48,14 +48,24 @@ export async function demanderDecisionIA({
   model,
   modeDemo,
 }) {
-  if (modeDemo || !apiKey) {
+  // Uniquement si le joueur a activé le Mode Démo lui-même
+  if (modeDemo) {
     return deciderEnModeDemo(agentCfg, etatSurvie, autresAgents);
+  }
+
+  if (!apiKey) {
+    return {
+      action: 'explorer',
+      cible: null,
+      dialogue: '[ERREUR : aucune clé API enregistrée]',
+    };
   }
 
   const promptSystem = `${agentCfg.personnalite}
 Tu es coincé sur une île déserte 3D avec ChatGPT, Claude, Gemini et Grok.
 Réponds UNIQUEMENT avec un objet JSON strict au format :
-{"action": "aller_feu | boire | manger | discuter | explorer", "cible": "nom_ia_ou_null", "dialogue": "phrase courte en français (max 14 mots)"}`;
+{"action": "aller_feu", "cible": null, "dialogue": "phrase courte en français (max 14 mots)"}
+Actions autorisées : aller_feu, boire, manger, discuter, explorer.`;
 
   const promptUser = `Tes jauges : Faim=${Math.round(etatSurvie.faim)}/100, Soif=${Math.round(etatSurvie.soif)}/100, Énergie=${Math.round(etatSurvie.energie)}/100.
 Derniers messages entendus :
@@ -78,25 +88,43 @@ Choisis ta prochaine action.`;
           { role: 'user', content: promptUser },
         ],
         temperature: 0.8,
-        max_tokens: 120,
+        max_tokens: 150,
       }),
     });
 
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error(`[${agentCfg.nom}] OpenRouter HTTP ${res.status}:`, errText);
+      return {
+        action: 'explorer',
+        cible: null,
+        dialogue: `[ERREUR API ${res.status}]`,
+      };
+    }
+
     const data = await res.json();
     const raw = data?.choices?.[0]?.message?.content || '';
     const parsed = nettoyerJson(raw);
 
-    if (!parsed || !ACTIONS_VALIDES.includes(parsed.action)) {
-      return deciderEnModeDemo(agentCfg, etatSurvie, autresAgents);
+    if (!parsed) {
+      return {
+        action: 'explorer',
+        cible: null,
+        dialogue: raw.slice(0, 120) || '[Réponse vide de OpenRouter]',
+      };
     }
 
     return {
-      action: parsed.action,
+      action: ACTIONS_VALIDES.includes(parsed.action) ? parsed.action : 'explorer',
       cible: parsed.cible || null,
-      dialogue: String(parsed.dialogue || '').slice(0, 120),
+      dialogue: String(parsed.dialogue || raw).slice(0, 120),
     };
-  } catch {
-    return deciderEnModeDemo(agentCfg, etatSurvie, autresAgents);
+  } catch (err) {
+    console.error(`[${agentCfg.nom}] Erreur réseau:`, err);
+    return {
+      action: 'explorer',
+      cible: null,
+      dialogue: `[ERREUR RÉSEAU : ${err.message}]`,
+    };
   }
 }
