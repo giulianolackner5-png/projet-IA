@@ -3,35 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Île des IA — Survie 3D (Style SQUIDUU)</title>
+  <title>Île des IA — Survie 3D V2 (Style SQUIDUU)</title>
   <link rel="stylesheet" href="./ui/style.css" />
 </head>
 <body>
-  <!-- Conteneur 3D plein écran -->
   <div id="scene-container"></div>
-
-  <!-- Calque des bulles de dialogue 3D projetées en 2D -->
   <div id="bubbles-layer"></div>
 
-  <!-- Interface HUD -->
+  <!-- Bannière dramatique d'annonce du ciel -->
+  <div id="sky-banner" class="sky-banner hidden">
+    <span class="sky-label">📢 VOIX DU CIEL</span>
+    <span id="sky-banner-text"></span>
+  </div>
+
   <div id="hud">
     <header class="hud-top">
       <div class="brand">
         <span class="dot-live" id="status-dot"></span>
-        <h1>Île des IA</h1>
+        <h1>Île des IA V2</h1>
         <span class="badge" id="mode-badge">Mode Démo</span>
       </div>
       <div class="top-actions">
-        <button id="btn-toggle-demo" class="btn btn-primary">Mode Démo : ON</button>
-        <button id="btn-open-settings" class="btn btn-glass">Clés API (OpenRouter)</button>
+        <button id="btn-toggle-voice" class="btn btn-primary">🔊 Voix IA : ON</button>
+        <button id="btn-toggle-demo" class="btn btn-glass">Mode Démo : ON</button>
+        <button id="btn-open-settings" class="btn btn-glass">Clés API</button>
         <button id="btn-toggle-pause" class="btn btn-glass">Pause</button>
       </div>
     </header>
 
-    <!-- Panneau des jauges des 4 IA -->
     <aside class="hud-left" id="stats-panel"></aside>
 
-    <!-- Journal de bord -->
     <aside class="hud-right">
       <div class="panel log-panel">
         <div class="panel-header">
@@ -42,8 +43,20 @@
       </div>
     </aside>
 
-    <!-- Indicateur de temps / cycle -->
-    <footer class="hud-bottom">
+    <!-- Barre d'actions DIVINES (Annonces + Largages du ciel) -->
+    <footer class="hud-bottom-stack">
+      <div class="god-bar">
+        <div class="god-announce">
+          <input type="text" id="input-announcement" placeholder="Faire une annonce à haute voix aux IA..." />
+          <button id="btn-send-announcement" class="btn btn-primary">📢 Annoncer</button>
+        </div>
+        <div class="god-drops">
+          <button id="btn-drop-food" class="btn btn-drop">🪂 Larguer Nourriture</button>
+          <button id="btn-drop-water" class="btn btn-drop">💧 Larguer Eau</button>
+          <button id="btn-drop-mystery" class="btn btn-drop">🎁 Colis Mystère</button>
+        </div>
+      </div>
+
       <div class="pill">
         <span>Jour <strong id="day-counter">1</strong></span>
         <span class="sep">•</span>
@@ -54,7 +67,7 @@
     </footer>
   </div>
 
-  <!-- Modal de configuration OpenRouter -->
+  <!-- Modal OpenRouter -->
   <div id="settings-modal" class="modal hidden">
     <div class="modal-card">
       <div class="modal-header">
@@ -62,8 +75,8 @@
         <button id="btn-close-settings" class="btn-mini">✕</button>
       </div>
       <p class="modal-desc">
-        Sans clé API, le <strong>Mode Démo</strong> simule les décisions des IA gratuitement.
-        Avec une clé <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a>, les 4 IA pensent réellement via API (sans blocage CORS).
+        Sans clé API, le <strong>Mode Démo</strong> simule tout gratuitement.
+        Avec une clé <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a>, les 4 IA pensent vraiment.
       </p>
       <label class="field">
         <span>Clé API OpenRouter (sk-or-...)</span>
@@ -80,7 +93,6 @@
     </div>
   </div>
 
-  <!-- Point d'entrée principal (ES Modules natifs) -->
   <script type="module" src="./logique/moteur.js"></script>
 </body>
 </html>
