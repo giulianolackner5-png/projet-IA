@@ -66,13 +66,13 @@ Choisis ta prochaine action.`;
     const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
         'HTTP-Referer': window.location.origin,
         'X-Title': 'Ile des IA 3D',
+        'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: model || 'openai/gpt-4o-mini',
+        model: model || 'openrouter/free',
         messages: [
           { role: 'system', content: promptSystem },
           { role: 'user', content: promptUser },
