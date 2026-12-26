@@ -16,7 +16,7 @@ let requeteEnCours = false;
 
 const actionsActuelles = new Map();
 const derniersMessages = [];
-let timerDecision = 1.5;
+let timerDecision = 2.0;
 const INTERVALLE_DECISION = 6.0;
 let tempsTotal = 0;
 
@@ -90,6 +90,8 @@ const hud = new HUD(AGENTS_CONFIG, {
     }
     modeDemo = !modeDemo;
     hud.setMode(modeDemo);
+    hud.addLog('SYSTÈME', '#38bdf8', 'MODE', modeDemo ? 'Mode Démo activé' : 'Mode API OpenRouter activé');
+    if (!modeDemo) timerDecision = 0.5;
   },
   onTogglePause: () => {
     enPause = !enPause;
@@ -102,6 +104,8 @@ const hud = new HUD(AGENTS_CONFIG, {
     localStorage.setItem('openrouter_model', model);
     modeDemo = !apiKey;
     hud.setMode(modeDemo);
+    hud.addLog('SYSTÈME', '#38bdf8', 'CLÉ API', modeDemo ? 'Clé vide -> Mode Démo' : `Clé enregistrée (${model})`);
+    timerDecision = 0.5;
   },
   onForceDemo: () => {
     modeDemo = true;
@@ -112,8 +116,11 @@ const hud = new HUD(AGENTS_CONFIG, {
 if (apiKey) {
   hud.inputApiKey.value = apiKey;
   hud.inputModel.value = model;
+  modeDemo = false;
+  hud.setMode(false);
+} else {
+  hud.setMode(true);
 }
-hud.setMode(modeDemo);
 
 const btnVoice = document.getElementById('btn-toggle-voice');
 btnVoice.addEventListener('click', () => {
@@ -128,8 +135,7 @@ function faireAnnonce(texte) {
   hud.addLog('VOIX DU CIEL', '#38bdf8', 'ANNONCE', texte);
   derniersMessages.push(`VOIX DU CIEL: "${texte}"`);
   parler('dieu', texte);
-  // Déclenche une réaction rapide au prochain tick
-  timerDecision = 1.0;
+  timerDecision = 0.5;
 }
 
 document.getElementById('btn-send-announcement').addEventListener('click', () => {
