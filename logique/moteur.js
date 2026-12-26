@@ -7,23 +7,54 @@ import { GestionnaireSurvie } from './survie.js';
 import { AGENTS_CONFIG, demanderDecisionIA } from '../ia/cerveaux.js';
 import { HUD } from '../ui/hud.js';
 
-// État global
 let modeDemo = true;
+let voixActive = true;
 let apiKey = localStorage.getItem('openrouter_api_key') || '';
 let model = localStorage.getItem('openrouter_model') || 'openai/gpt-4o-mini';
 let enPause = false;
 
 const actionsActuelles = new Map();
 const derniersMessages = [];
-let timerDecision = 1.5; // Première décision rapide au démarrage
+let timerDecision = 1.5;
 const INTERVALLE_DECISION = 6.0;
 let tempsTotal = 0;
+
+// Synthèse vocale (Web Speech API gratuite, intégrée dans Chrome)
+const VOICE_PROFILES = {
+  dieu: { pitch: 0.72, rate: 0.92 },
+  chatgpt: { pitch: 1.0, rate: 1.02 },
+  claude: { pitch: 0.88, rate: 0.95 },
+  gemini: { pitch: 1.22, rate: 1.08 },
+  grok: { pitch: 0.78, rate: 1.12 },
+};
+
+function parler(idProfil, texte) {
+  if (!voixActive || !('speechSynthesis' in window) || !texte) return;
+  try {
+    const utter = new SpeechSynthesisUtterance(texte);
+    utter.lang = 'fr-FR';
+    const prof = VOICE_PROFILES[idProfil] || { pitch: 1, rate: 1 };
+    utter.pitch = prof.pitch;
+    utter.rate = prof.rate;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // Ignore si le navigateur bloque la voix avant un clic
+  }
+}
+
+function afficherBanniereCiel(texte) {
+  const banner = document.getElementById('sky-banner');
+  const textEl = document.getElementById('sky-banner-text');
+  textEl.textContent = texte;
+  banner.classList.remove('hidden');
+  setTimeout(() => banner.classList.add('hidden'), 5000);
+}
 
 // Scène Three.js
 const container = document.getElementById('scene-container');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0c4a6e);
-scene.fog = new THREE.FogExp2(0x0c4a6e, 0.018);
+scene.background = new THREE.Color(0x0284c7);
+scene.fog = new THREE.FogExp2(0x0284c7, 0.014);
 
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 250);
 camera.position.set(16, 13, 18);
@@ -41,22 +72,19 @@ controls.minDistance = 8;
 controls.maxDistance = 42;
 controls.target.set(0, 0.8, 0);
 
-// Lumières
-const ambient = new THREE.AmbientLight(0xdbeafe, 0.65);
+const ambient = new THREE.AmbientLight(0xe0f2fe, 0.82);
 scene.add(ambient);
 
-const sun = new THREE.DirectionalLight(0xfff7ed, 1.35);
+const sun = new THREE.DirectionalLight(0xfffbeb, 1.6);
 sun.position.set(18, 26, 12);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 scene.add(sun);
 
-// Création du monde et des personnages
 const ile = creerIle(scene);
 const { personnages, deplacerVers, animerPersonnages } = creerPersonnages(scene, AGENTS_CONFIG);
 const survie = new GestionnaireSurvie(AGENTS_CONFIG);
 
-// HUD
 const hud = new HUD(AGENTS_CONFIG, {
   onToggleDemo: () => {
     if (!apiKey && modeDemo) {
@@ -90,6 +118,83 @@ if (apiKey) {
 }
 hud.setMode(modeDemo);
 
+// Bouton Voix ON/OFF
+const btnVoice = document.getElementById('btn-toggle-voice');
+btnVoice.addEventListener('click', () => {
+  voixActive = !voixActive;
+  btnVoice.textContent = voixActive ? '🔊 Voix IA : ON' : '🔇 Voix IA : OFF';
+  if (!voixActive && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+});
+
+// Annonces à haute voix du joueur
+function faireAnnonce(texte) {
+  if (!texte) return;
+  afficherBanniereCiel(texte);
+  hud.addLog('VOIX DU CIEL', '#38bdf8', 'ANNONCE', texte);
+  derniersMessages.push(`VOIX DU CIEL: "${texte}"`);
+  parler('dieu', texte);
+
+  // Une IA réagit tout de suite
+  const reacteur = AGENTS_CONFIG[Math.floor(Math.random() * AGENTS_CONFIG.length)];
+  const reponses = {
+    chatgpt: "Bien reçu ! On ajuste immédiatement notre plan de survie.",
+    claude: "Cette voix venue du ciel est troublante... mais écoutons-la.",
+    gemini: "OH ! Le ciel nous parle ! Je note ça dans mon journal !",
+    grok: "Super, on a littéralement un réalisateur de télé-réalité au-dessus de nous.",
+  };
+  setTimeout(() => {
+    const rep = reponses[reacteur.id] || "Bien reçu !";
+    hud.showBubble(reacteur.id, rep);
+    hud.addLog(reacteur.nom, reacteur.color, 'RÉACTION', rep);
+    parler(reacteur.id, rep);
+  }, 1800);
+}
+
+document.getElementById('btn-send-announcement').addEventListener('click', () => {
+  const input = document.getElementById('input-announcement');
+  const texte = input.value.trim();
+  if (!texte) return;
+  faireAnnonce(texte);
+  input.value = '';
+});
+
+document.getElementById('input-announcement').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const texte = e.target.value.trim();
+    if (!texte) return;
+    faireAnnonce(texte);
+    e.target.value = '';
+  }
+});
+
+// Largages du ciel (Air Drops)
+function declencherLargage(type) {
+  const posSol = ile.larguerColis(type);
+  const noms = { nourriture: 'de la nourriture', eau: "de l'eau fraîche", mystere: 'un colis mystère' };
+  afficherBanniereCiel(`Largage : ${noms[type]} tombe du ciel !`);
+  hud.addLog('VOIX DU CIEL', '#f59e0b', 'LARGAGE', `Un colis contenant ${noms[type]} est largué sur l'île !`);
+  parler('dieu', `Attention, un colis avec ${noms[type]} tombe du ciel !`);
+
+  // Toutes les IA courent vers le colis et reçoivent le bonus
+  for (const cfg of AGENTS_CONFIG) {
+    deplacerVers(cfg.id, posSol.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.6, 0, (Math.random() - 0.5) * 1.6)));
+    const etat = survie.getEtat(cfg.id);
+    if (etat) {
+      if (type === 'nourriture') etat.faim = Math.min(100, etat.faim + 30);
+      if (type === 'eau') etat.soif = Math.min(100, etat.soif + 35);
+      if (type === 'mystere') {
+        etat.faim = Math.min(100, etat.faim + 18);
+        etat.soif = Math.min(100, etat.soif + 18);
+        etat.energie = Math.min(100, etat.energie + 25);
+      }
+    }
+  }
+}
+
+document.getElementById('btn-drop-food').addEventListener('click', () => declencherLargage('nourriture'));
+document.getElementById('btn-drop-water').addEventListener('click', () => declencherLargage('eau'));
+document.getElementById('btn-drop-mystery').addEventListener('click', () => declencherLargage('mystere'));
+
 function resoudreCible3D(action, cibleNom) {
   if (action === 'boire') {
     return ile.points.eau.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.5, 0, (Math.random() - 0.5) * 2.5));
@@ -111,7 +216,6 @@ function resoudreCible3D(action, cibleNom) {
       }
     }
   }
-  // Explorer : point aléatoire sur l'île
   const angle = Math.random() * Math.PI * 2;
   const dist = 3.5 + Math.random() * 5.2;
   return new THREE.Vector3(Math.cos(angle) * dist, 0.25, Math.sin(angle) * dist);
@@ -131,34 +235,35 @@ async function lancerCycleDecisions() {
     });
 
     actionsActuelles.set(cfg.id, decision.action);
-    const cibleVec = resoudreCible3D(decision.action, decision.cible);
-    deplacerVers(cfg.id, cibleVec);
+    deplacerVers(cfg.id, resoudreCible3D(decision.action, decision.cible));
 
     if (decision.dialogue) {
       hud.showBubble(cfg.id, decision.dialogue);
       hud.addLog(cfg.nom, cfg.color, decision.action, decision.dialogue);
       derniersMessages.push(`${cfg.nom}: "${decision.dialogue}"`);
       if (derniersMessages.length > 12) derniersMessages.shift();
+      // Parle une fois sur deux pour éviter que toutes les voix se superposent
+      if (Math.random() < 0.45) parler(cfg.id, decision.dialogue);
     }
   }
 }
 
 function mettreAJourCycleJourNuit() {
-  const dayDuration = 90; // 90s = 1 jour complet
+  const dayDuration = 90;
   const day = Math.floor(tempsTotal / dayDuration) + 1;
   const progress = (tempsTotal % dayDuration) / dayDuration;
   const angle = progress * Math.PI * 2;
 
-  sun.position.set(Math.cos(angle) * 22, Math.max(4, Math.sin(angle) * 26), 12);
+  sun.position.set(Math.cos(angle) * 22, Math.max(5, Math.sin(angle) * 26), 12);
 
   let label = 'Matin';
-  let skyColor = 0x0c4a6e;
+  let skyColor = 0x38bdf8;
   if (progress > 0.25 && progress <= 0.55) {
     label = 'Midi';
-    skyColor = 0x0284c7;
+    skyColor = 0x0ea5e9;
   } else if (progress > 0.55 && progress <= 0.78) {
     label = 'Crépuscule';
-    skyColor = 0x3b2f63;
+    skyColor = 0x6366f1;
   } else if (progress > 0.78) {
     label = 'Nuit';
     skyColor = 0x0f172a;
@@ -169,14 +274,12 @@ function mettreAJourCycleJourNuit() {
   hud.updateTime(day, label, Math.max(0, timerDecision));
 }
 
-// Redimensionnement
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Boucle principale
 const clock = new THREE.Clock();
 function boucle() {
   requestAnimationFrame(boucle);
@@ -193,7 +296,7 @@ function boucle() {
 
     survie.mettreAJour(dt, actionsActuelles);
     animerPersonnages(dt, tempsTotal);
-    ile.animerIle(tempsTotal);
+    ile.animerIle(tempsTotal, dt);
     hud.updateStats(survie.etats, actionsActuelles);
     mettreAJourCycleJourNuit();
   }
