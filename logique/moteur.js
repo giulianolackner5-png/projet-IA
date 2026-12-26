@@ -4,14 +4,15 @@ import { OrbitControls } from 'https://esm.sh/three@0.160.0/examples/jsm/control
 import { creerIle } from '../monde/ile.js';
 import { creerPersonnages } from '../monde/personnages.js';
 import { GestionnaireSurvie } from './survie.js';
-import { AGENTS_CONFIG, demanderDecisionIA } from '../ia/cerveaux.js';
+import { AGENTS_CONFIG, demanderDecisionsGroupe } from '../ia/cerveaux.js';
 import { HUD } from '../ui/hud.js';
 
 let modeDemo = true;
 let voixActive = true;
 let apiKey = localStorage.getItem('openrouter_api_key') || '';
-let model = localStorage.getItem('openrouter_model') || 'openai/gpt-4o-mini';
+let model = localStorage.getItem('openrouter_model') || 'openrouter/free';
 let enPause = false;
+let requeteEnCours = false;
 
 const actionsActuelles = new Map();
 const derniersMessages = [];
@@ -19,7 +20,6 @@ let timerDecision = 1.5;
 const INTERVALLE_DECISION = 6.0;
 let tempsTotal = 0;
 
-// Synthèse vocale (Web Speech API gratuite, intégrée dans Chrome)
 const VOICE_PROFILES = {
   dieu: { pitch: 0.72, rate: 0.92 },
   chatgpt: { pitch: 1.0, rate: 1.02 },
@@ -37,9 +37,7 @@ function parler(idProfil, texte) {
     utter.pitch = prof.pitch;
     utter.rate = prof.rate;
     window.speechSynthesis.speak(utter);
-  } catch {
-    // Ignore si le navigateur bloque la voix avant un clic
-  }
+  } catch {}
 }
 
 function afficherBanniereCiel(texte) {
@@ -50,7 +48,6 @@ function afficherBanniereCiel(texte) {
   setTimeout(() => banner.classList.add('hidden'), 5000);
 }
 
-// Scène Three.js
 const container = document.getElementById('scene-container');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0284c7);
@@ -118,7 +115,6 @@ if (apiKey) {
 }
 hud.setMode(modeDemo);
 
-// Bouton Voix ON/OFF
 const btnVoice = document.getElementById('btn-toggle-voice');
 btnVoice.addEventListener('click', () => {
   voixActive = !voixActive;
@@ -126,28 +122,14 @@ btnVoice.addEventListener('click', () => {
   if (!voixActive && 'speechSynthesis' in window) window.speechSynthesis.cancel();
 });
 
-// Annonces à haute voix du joueur
 function faireAnnonce(texte) {
   if (!texte) return;
   afficherBanniereCiel(texte);
   hud.addLog('VOIX DU CIEL', '#38bdf8', 'ANNONCE', texte);
   derniersMessages.push(`VOIX DU CIEL: "${texte}"`);
   parler('dieu', texte);
-
-  // Une IA réagit tout de suite
-  const reacteur = AGENTS_CONFIG[Math.floor(Math.random() * AGENTS_CONFIG.length)];
-  const reponses = {
-    chatgpt: "Bien reçu ! On ajuste immédiatement notre plan de survie.",
-    claude: "Cette voix venue du ciel est troublante... mais écoutons-la.",
-    gemini: "OH ! Le ciel nous parle ! Je note ça dans mon journal !",
-    grok: "Super, on a littéralement un réalisateur de télé-réalité au-dessus de nous.",
-  };
-  setTimeout(() => {
-    const rep = reponses[reacteur.id] || "Bien reçu !";
-    hud.showBubble(reacteur.id, rep);
-    hud.addLog(reacteur.nom, reacteur.color, 'RÉACTION', rep);
-    parler(reacteur.id, rep);
-  }, 1800);
+  // Déclenche une réaction rapide au prochain tick
+  timerDecision = 1.0;
 }
 
 document.getElementById('btn-send-announcement').addEventListener('click', () => {
@@ -167,7 +149,6 @@ document.getElementById('input-announcement').addEventListener('keydown', (e) =>
   }
 });
 
-// Largages du ciel (Air Drops)
 function declencherLargage(type) {
   const posSol = ile.larguerColis(type);
   const noms = { nourriture: 'de la nourriture', eau: "de l'eau fraîche", mystere: 'un colis mystère' };
@@ -175,7 +156,6 @@ function declencherLargage(type) {
   hud.addLog('VOIX DU CIEL', '#f59e0b', 'LARGAGE', `Un colis contenant ${noms[type]} est largué sur l'île !`);
   parler('dieu', `Attention, un colis avec ${noms[type]} tombe du ciel !`);
 
-  // Toutes les IA courent vers le colis et reçoivent le bonus
   for (const cfg of AGENTS_CONFIG) {
     deplacerVers(cfg.id, posSol.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.6, 0, (Math.random() - 0.5) * 1.6)));
     const etat = survie.getEtat(cfg.id);
@@ -222,29 +202,37 @@ function resoudreCible3D(action, cibleNom) {
 }
 
 async function lancerCycleDecisions() {
-  for (const cfg of AGENTS_CONFIG) {
-    const etat = survie.getEtat(cfg.id);
-    const decision = await demanderDecisionIA({
-      agentCfg: cfg,
-      etatSurvie: etat,
+  if (requeteEnCours) return;
+  requeteEnCours = true;
+
+  try {
+    const decisions = await demanderDecisionsGroupe({
+      survie,
       derniersMessages: derniersMessages.slice(-6),
-      autresAgents: AGENTS_CONFIG,
       apiKey,
       model,
       modeDemo,
     });
 
-    actionsActuelles.set(cfg.id, decision.action);
-    deplacerVers(cfg.id, resoudreCible3D(decision.action, decision.cible));
+    for (const cfg of AGENTS_CONFIG) {
+      const decision = decisions[cfg.id];
+      if (!decision) continue;
 
-    if (decision.dialogue) {
-      hud.showBubble(cfg.id, decision.dialogue);
-      hud.addLog(cfg.nom, cfg.color, decision.action, decision.dialogue);
-      derniersMessages.push(`${cfg.nom}: "${decision.dialogue}"`);
-      if (derniersMessages.length > 12) derniersMessages.shift();
-      // Parle une fois sur deux pour éviter que toutes les voix se superposent
-      if (Math.random() < 0.45) parler(cfg.id, decision.dialogue);
+      actionsActuelles.set(cfg.id, decision.action);
+      deplacerVers(cfg.id, resoudreCible3D(decision.action, decision.cible));
+
+      if (decision.dialogue) {
+        hud.showBubble(cfg.id, decision.dialogue);
+        hud.addLog(cfg.nom, cfg.color, decision.action, decision.dialogue);
+        derniersMessages.push(`${cfg.nom}: "${decision.dialogue}"`);
+        if (derniersMessages.length > 12) derniersMessages.shift();
+        if (Math.random() < 0.45 && !decision.dialogue.startsWith('[ERREUR')) {
+          parler(cfg.id, decision.dialogue);
+        }
+      }
     }
+  } finally {
+    requeteEnCours = false;
   }
 }
 
